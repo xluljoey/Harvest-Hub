@@ -1,0 +1,614 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  // output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Admin {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id               String        @id @default(uuid())
+  username         String        @unique
+  email            String?       @unique
+  phone            String        @unique
+  fullName         String
+  password         String
+  avatar           String?
+  role             UserRole
+  accountStatus    AccountStatus @default(ACTIVE)
+  suspensionReason String?
+  suspendedAt      DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  farmerProfile     FarmerProfile?
+  riderProfile      RiderProfile?
+  buyerProfile      BuyerProfile?
+  notifications     Notification[]
+  messagesSent      Message[]      @relation("sentMessages")
+  messagesReceived  Message[]      @relation("receivedMessages")
+  otpTokens         OtpToken[]
+  riderReviewsGiven RiderReview[]  @relation("riderReviewsGiven")
+}
+
+model FarmerProfile {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+
+  farmName           String
+  location           String
+  region             GhanaRegion
+  verificationStatus VerificationStatus @default(PENDING)
+  rejectionReason    String?
+  rejectedAt         DateTime?
+  resubmittedAt      DateTime?
+  reviewCount        Int                @default(0)
+  idDocument         String?
+  farmImages         String[]           @default([])
+  bio                String?
+  rating             Float              @default(0)
+  totalSales         Int                @default(0)
+
+  // payoutMethod      PayoutMethod?
+  momoProvider String?
+  momoNumber   String?
+  momoName     String?
+  // bankName          String?
+  // bankAccountNumber String?
+  // bankAccountName   String?
+
+  products       Product[]
+  farmerPayments FarmerPayment[]
+
+  orderSegments FarmerOrderSegment[]
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+}
+
+model RiderProfile {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+
+  region             GhanaRegion
+  city               String
+  location           String
+  vehicleType        VehicleType
+  vehiclePlateNumber String?
+  vehicleImage       String?
+
+  idNumber         String
+  idDocument       String?
+  driversLicenseNo String?
+  driversLicense   String?
+
+  verificationStatus VerificationStatus @default(PENDING)
+  rejectionReason    String?
+  rejectedAt         DateTime?
+  resubmittedAt      DateTime?
+  reviewCount        Int                @default(0)
+  availability       RiderAvailability  @default(OFFLINE)
+  isAvailable        Boolean            @default(false)
+
+  rating          Float @default(0)
+  totalReviews    Int   @default(0)
+  totalDeliveries Int   @default(0)
+  totalEarnings   Float @default(0)
+
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  deliveries       Delivery[]
+  riderAssignments RiderAssignment[]
+  riderReviews     RiderReview[]
+
+  assignedSegments FarmerOrderSegment[]
+}
+
+model BuyerProfile {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+
+  addresses      Address[]
+  orders         Order[]
+  cart           Cart?
+  productReviews ProductReview[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model OtpToken {
+  id         String     @id @default(uuid())
+  userId     String
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  otpHash    String
+  purpose    OtpPurpose
+  expiresAt  DateTime
+  attempts   Int        @default(0)
+  used       Boolean    @default(false)
+  verifiedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([userId, purpose, used, expiresAt])
+  @@index([expiresAt])
+}
+
+model Notification {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  type       NotificationType
+  title      String
+  body       String
+  data       Json?
+  read       Boolean          @default(false)
+  actionHref String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, read])
+  @@index([userId, createdAt])
+}
+
+model Product {
+  id              String        @id @default(uuid())
+  farmerProfileId String
+  farmerProfile   FarmerProfile @relation(fields: [farmerProfileId], references: [id])
+
+  name        String
+  category    String?
+  subCategory String?
+  description String
+  price       Float
+  unit        ProductUnit
+  quantity    Int
+  images      String[]
+  isAvailable Boolean     @default(true)
+
+  approvalStatus    ProductApprovalStatus @default(PENDING)
+  rejectionReason   String?
+  rejectedAt        DateTime?
+  approvedAt        DateTime?
+  resubmittedAt     DateTime?
+  reviewCount       Int                   @default(0)
+  reviewedByAdminId String?
+
+  averageRating Float @default(0)
+  totalReviews  Int   @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orderItems     OrderItem[]
+  cartItems      CartItem[]
+  productReviews ProductReview[]
+
+  @@index([farmerProfileId])
+  @@index([approvalStatus])
+}
+
+model Cart {
+  id        String       @id @default(uuid())
+  buyerId   String       @unique
+  buyer     BuyerProfile @relation(fields: [buyerId], references: [id])
+  items     CartItem[]
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+}
+
+model CartItem {
+  id        String  @id @default(uuid())
+  cartId    String
+  cart      Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+  quantity  Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([cartId, productId])
+  @@index([cartId])
+}
+
+model Order {
+  id      String       @id
+  buyerId String
+  buyer   BuyerProfile @relation(fields: [buyerId], references: [id])
+
+  totalAmount     Float
+  // status          OrderStatus
+  fulfillmentType FulfillmentType
+
+  deliveryAddress String?
+  deliveryCity    String?
+  deliveryRegion  GhanaRegion?
+  deliveryPhone   String?
+
+  pickupNote String?
+
+  // paymentReference String?
+  // paymentStatus    PaymentStatus @default(UNPAID)
+  paymentStatus PaymentStatus @default(UNPAID)
+  paidAt        DateTime?
+
+  contactName  String
+  contactPhone String
+  notes        String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items          OrderItem[]
+  // delivery         Delivery?
+  farmerSegments FarmerOrderSegment[]
+
+  productReviews ProductReview[]
+  riderReviews   RiderReview[]
+
+  farmerPayments FarmerPayment[]
+
+  overallStatus OrderStatus?
+
+  @@index([buyerId])
+  @@index([paymentStatus])
+}
+
+model FarmerPayment {
+  id      String @id @default(uuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id])
+
+  farmerProfileId String
+  farmerProfile   FarmerProfile @relation(fields: [farmerProfileId], references: [id])
+
+  amount           Float
+  paymentReference String        @unique
+  paymentStatus    PaymentStatus @default(UNPAID)
+
+  momoProvider  String?
+  momoNumber    String?
+  transactionId String?
+
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([orderId])
+  @@index([farmerProfileId])
+  @@index([paymentStatus])
+}
+
+model OrderItem {
+  id      String @id @default(uuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id])
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+
+  quantity        Int
+  priceAtPurchase Float
+
+  productReview ProductReview?
+}
+
+model FarmerOrderSegment {
+  id      String @id @default(uuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id])
+
+  farmerProfileId String
+  farmerProfile   FarmerProfile @relation(fields: [farmerProfileId], references: [id])
+
+  status      OrderStatus @default(PENDING)
+  totalAmount Float
+
+  deliveryStatus DeliveryStatus?
+  riderId        String?
+  rider          RiderProfile?   @relation(fields: [riderId], references: [id])
+
+  riderType         RiderType?
+  externalRiderName String?
+  externalCompany   String?
+  externalPhone     String?
+
+  assignedAt  DateTime?
+  pickedUpAt  DateTime?
+  deliveredAt DateTime?
+
+  delivery Delivery?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  riderAssignments RiderAssignment[]
+
+  @@unique([orderId, farmerProfileId])
+  @@index([orderId])
+  @@index([farmerProfileId])
+  @@index([status])
+}
+
+model Address {
+  id      String       @id @default(uuid())
+  buyerId String
+  buyer   BuyerProfile @relation(fields: [buyerId], references: [id])
+
+  label       String
+  fullAddress String
+  region      GhanaRegion
+  city        String
+  phone       String?
+  isDefault   Boolean     @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Delivery {
+  id        String             @id @default(uuid())
+  segmentId String             @unique
+  segment   FarmerOrderSegment @relation(fields: [segmentId], references: [id])
+
+  riderId String?
+  rider   RiderProfile? @relation(fields: [riderId], references: [id])
+
+  riderType         RiderType @default(IN_APP)
+  externalRiderName String?
+  externalCompany   String?
+  externalPhone     String?
+
+  status DeliveryStatus
+
+  assignedAt  DateTime?
+  pickedUpAt  DateTime?
+  deliveredAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model RiderAssignment {
+  id        String             @id @default(uuid())
+  segmentId String
+  segment   FarmerOrderSegment @relation(fields: [segmentId], references: [id])
+
+  riderId String
+  rider   RiderProfile @relation(fields: [riderId], references: [id])
+
+  status          RiderAssignmentStatus @default(PENDING)
+  rejectionReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([segmentId])
+  @@index([riderId, status])
+}
+
+model Message {
+  id         String @id @default(uuid())
+  senderId   String
+  receiverId String
+
+  sender   User @relation("sentMessages", fields: [senderId], references: [id])
+  receiver User @relation("receivedMessages", fields: [receiverId], references: [id])
+
+  content   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ProductReview {
+  id          String    @id @default(uuid())
+  orderId     String
+  order       Order     @relation(fields: [orderId], references: [id])
+  orderItemId String    @unique
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id])
+
+  buyerId String
+  buyer   BuyerProfile @relation(fields: [buyerId], references: [id])
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+
+  rating  Int
+  comment String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([productId])
+  @@index([buyerId])
+  @@index([orderId])
+}
+
+model RiderReview {
+  id      String @id @default(uuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id])
+
+  riderId String
+  rider   RiderProfile @relation(fields: [riderId], references: [id])
+
+  reviewerId String
+  reviewer   User   @relation("riderReviewsGiven", fields: [reviewerId], references: [id])
+
+  reviewerRole ReviewerRole
+
+  rating  Int
+  comment String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([orderId, reviewerId])
+  @@index([riderId])
+  @@index([reviewerId])
+  @@index([orderId])
+}
+
+enum UserRole {
+  BUYER
+  FARMER
+  RIDER
+}
+
+enum OtpPurpose {
+  PASSWORD_RESET
+  PHONE_VERIFICATION
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  UNVERIFIED
+  REJECTED
+}
+
+enum NotificationType {
+  ORDER
+  DELIVERY
+  RATING
+  REMINDER
+  MESSAGE
+  PAYOUT
+  SYSTEM
+  VERIFICATION
+  PRODUCT
+}
+
+enum AccountStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum DeliveryStatus {
+  PENDING
+  ACCEPTED
+  PICKING_UP
+  PICKED_UP
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+}
+
+enum VehicleType {
+  BICYCLE
+  MOTORCYCLE
+  CAR
+  VAN
+  TRUCK
+}
+
+enum RiderAvailability {
+  ONLINE
+  OFFLINE
+  BUSY
+}
+
+enum ProductApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ProductUnit {
+  KG
+  G
+  BUNCH
+  BUNDLE
+  PIECE
+  DOZEN
+  CRATE
+  BAG
+  BASKET
+  LITRE
+  BOTTLE
+  TUBER
+  BOWL
+  OLONKA
+}
+
+enum GhanaRegion {
+  GREATER_ACCRA
+  ASHANTI
+  WESTERN
+  EASTERN
+  CENTRAL
+  VOLTA
+  NORTHERN
+  UPPER_EAST
+  UPPER_WEST
+  BRONG_AHAFO
+  WESTERN_NORTH
+  AHAFO
+  BONO_EAST
+  OTI
+  NORTH_EAST
+  SAVANNAH
+}
+
+enum PayoutMethod {
+  MOMO
+  BANK
+}
+
+enum FulfillmentType {
+  DELIVERY
+  PICKUP
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum RiderType {
+  IN_APP
+  EXTERNAL
+}
+
+enum RiderAssignmentStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum ReviewerRole {
+  BUYER
+  FARMER
+}
